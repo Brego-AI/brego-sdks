@@ -1,0 +1,26 @@
+[project]
+name = "brego"
+version = "0.1.2"
+description = "Brego API client for partner apps: OAuth connect flow, token refresh and webhook signature checks."
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT" }
+classifiers = ["License :: OSI Approved :: MIT License"]
+dependencies = []
+
+[project.urls]
+Homepage = "https://www.brego.io"
+Source = "https://github.com/Brego-AI/brego-sdks/tree/main/python"
+Issues = "https://github.com/Brego-AI/brego-sdks/issues"
+
+[build-system]
+# setuptools 77+ needs Python 3.9, so the licence uses the older fields that
+# setuptools 68 (Python 3.8) understands. Newer setuptools warns that it drops
+# them after 2027-02-18: move to `license = "MIT"` and
+# `project.license-files` (setuptools>=77) when Python 3.8 support ends.
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["brego"]
+license-files = ["LICENSE"]

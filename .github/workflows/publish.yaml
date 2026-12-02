@@ -1,0 +1,93 @@
+name: Publish
+
+# A push to main publishes each SDK whose version npm or PyPI does not have
+# yet, using trusted publishing.
+on:
+  push:
+    branches:
+      - main
+  # Reruns the publish, e.g. after fixing registry setup.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.22.1
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: TypeScript SDK tests
+        run: node --test typescript/test/*.test.ts
+      - name: Python SDK tests
+        run: python -m unittest discover -s python/tests -t python
+      - name: Built package types
+        working-directory: typescript
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund typescript@5.9.3 @types/node@24
+          npm run build
+          npx tsc -p test/consumer/tsconfig.json
+
+  publish:
+    name: Publish
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    # npm and PyPI trust this workflow in this environment only.
+    environment: publish
+    concurrency:
+      group: publish
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.22.1
+          registry-url: https://registry.npmjs.org
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      # Both are built before either is published, and each publish skips a
+      # version its registry already has, so a run that failed part way can be
+      # rerun to finish the release.
+      - name: Build the TypeScript SDK
+        working-directory: typescript
+        run: |
+          # Trusted publishing needs npm 11.5.1 or later.
+          npm install --global npm@11.6.2
+          npm install --no-save --no-package-lock --no-audit --no-fund typescript@5.9.3 @types/node@24
+          npm run build
+          npm pkg delete private
+      - name: Build the Python SDK
+        working-directory: python
+        run: |
+          python -m pip install --upgrade build==1.3.0
+          python -m build
+      - name: Publish the TypeScript SDK
+        working-directory: typescript
+        # No token: npm exchanges this job's OIDC token (trusted publishing)
+        # and records provenance, because this repository is public.
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          if [ "$(npm view "$name@$version" version 2>/dev/null)" = "$version" ]; then
+            echo "$name@$version is already published; skipping."
+          else
+            npm publish --access public
+          fi
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: python/dist
+          skip-existing: true
