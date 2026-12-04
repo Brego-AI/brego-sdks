@@ -369,3 +369,36 @@ class ClientTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UrllibTransportTest(unittest.TestCase):
+    def test_waits_long_enough_for_slow_vehicle_lookups(self):
+        from unittest import mock
+
+        from brego import client
+
+        captured = {}
+
+        class Response:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return b"{}"
+
+        def fake_urlopen(request, timeout):
+            captured["timeout"] = timeout
+            return Response()
+
+        with mock.patch.object(client.urllib.request, "urlopen", fake_urlopen):
+            status, body = client._urllib_transport(
+                "GET", "https://api.example.test/v1/x", {}, None
+            )
+
+        self.assertEqual((status, body), (200, b"{}"))
+        self.assertEqual(captured["timeout"], 120)

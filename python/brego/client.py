@@ -130,13 +130,17 @@ def verify_webhook_signature(
 
 Transport = Callable[[str, str, Dict[str, str], Optional[bytes]], Tuple[int, bytes]]
 
+# Some vehicle lookups, such as service history, can take up to about 90
+# seconds while the data is gathered, so wait longer than that for a response.
+REQUEST_TIMEOUT_SECONDS = 120
+
 
 def _urllib_transport(
     method: str, url: str, headers: Dict[str, str], body: Optional[bytes]
 ) -> Tuple[int, bytes]:
     request = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
             return response.status, response.read()
     except urllib.error.HTTPError as error:
         return error.code, error.read()
